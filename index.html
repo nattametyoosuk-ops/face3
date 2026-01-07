@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบเช็คชื่อนักเรียนอัจฉริยะ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Kanit', sans-serif; }
+        .loader { border-top-color: #3b82f6; animation: spin 1s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 transition-colors duration-300">
+
+    <div class="max-w-6xl mx-auto p-4 md:p-6">
+        <header class="bg-white rounded-2xl shadow-sm p-4 mb-6 flex flex-col md:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <i data-lucide="scan-face" class="text-blue-600 w-8 h-8"></i>
+                <h1 class="text-xl font-bold">Smart Check-in</h1>
+            </div>
+            <nav class="flex bg-slate-100 p-1 rounded-xl">
+                <button onclick="switchTab('dashboard')" id="tab-dashboard" class="px-4 py-2 rounded-lg text-sm font-medium">Dashboard</button>
+                <button onclick="switchTab('attendance')" id="tab-attendance" class="px-4 py-2 rounded-lg text-sm font-medium">เช็คชื่อ</button>
+                <button onclick="switchTab('manage')" id="tab-manage" class="px-4 py-2 rounded-lg text-sm font-medium">จัดการข้อมูล</button>
+            </nav>
+        </header>
+
+        <main>
+            <div id="content-dashboard" class="space-y-6">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border-l-4 border-blue-500">
+                        <p class="text-slate-500 text-sm">มาเรียนวันนี้</p>
+                        <h3 id="stat-present" class="text-3xl font-bold">0</h3>
+                    </div>
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border-l-4 border-yellow-500">
+                        <p class="text-slate-500 text-sm">มาสาย/ลา</p>
+                        <h3 id="stat-late" class="text-3xl font-bold">0</h3>
+                    </div>
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border-l-4 border-red-500">
+                        <p class="text-slate-500 text-sm">ขาดเรียน</p>
+                        <h3 id="stat-absent" class="text-3xl font-bold">0</h3>
+                    </div>
+                </div>
+                <div class="bg-white p-6 rounded-2xl shadow-sm">
+                    <h3 class="font-bold mb-4">รายชื่อนักเรียนในระบบ</h3>
+                    <div id="student-roster-grid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-4"></div>
+                </div>
+            </div>
+
+            <div id="content-attendance" class="hidden space-y-4">
+                <div id="start-scan-section" class="bg-white p-12 rounded-2xl shadow-sm text-center border-2 border-dashed">
+                    <i data-lucide="camera" class="w-16 h-16 mx-auto mb-4 text-slate-300"></i>
+                    <h2 class="text-xl font-bold mb-6">ระบบสแกนใบหน้าพร้อมใช้งาน</h2>
+                    <button onclick="startScanning()" class="bg-blue-600 text-white px-8 py-3 rounded-full font-bold hover:bg-blue-700 transition">เปิดกล้องเช็คชื่อ</button>
+                </div>
+                <div id="scanning-section" class="hidden flex flex-col items-center">
+                    <div class="relative bg-black rounded-3xl overflow-hidden shadow-2xl">
+                        <video id="video" width="640" height="480" autoplay muted playsinline></video>
+                        <canvas id="overlay" class="absolute top-0 left-0"></canvas>
+                        <div id="scan-success-overlay" class="absolute inset-0 bg-green-500/80 text-white flex items-center justify-center text-xl font-bold hidden">เช็คชื่อสำเร็จ!</div>
+                    </div>
+                    <button onclick="stopScanning()" class="mt-4 bg-red-600 text-white px-6 py-2 rounded-xl">หยุดสแกน</button>
+                </div>
+            </div>
+
+            <div id="content-manage" class="hidden">
+                <div class="bg-white p-6 rounded-2xl shadow-sm">
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-lg font-bold">รายชื่อนักเรียน</h2>
+                        <button onclick="openStudentModal()" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-bold">+ เพิ่มนักเรียน</button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead class="bg-slate-50 border-b">
+                                <tr>
+                                    <th class="p-4">รูป</th>
+                                    <th class="p-4">รหัส</th>
+                                    <th class="p-4">ชื่อ-สกุล</th>
+                                    <th class="p-4">ชั้นเรียน</th>
+                                    <th class="p-4 text-center">จัดการ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="student-table-body" class="divide-y"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <div id="student-modal" class="fixed inset-0 bg-black/60 hidden flex items-center justify-center p-4 z-50">
+        <div class="bg-white w-full max-w-2xl rounded-3xl p-6 shadow-2xl max-h-[90vh] overflow-y-auto custom-scrollbar">
+            <h2 id="modal-title" class="text-2xl font-bold mb-6">ข้อมูลนักเรียน</h2>
+            <form id="student-form" onsubmit="handleStudentFormSubmit(event)" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <input type="hidden" id="student-row-index">
+                <div class="space-y-4">
+                    <input type="text" id="student-id" placeholder="รหัสนักเรียน" class="w-full border p-3 rounded-xl outline-none focus:ring-2 focus:ring-blue-500" required>
+                    <input type="text" id="student-name" placeholder="ชื่อ-นามสกุล" class="w-full border p-3 rounded-xl outline-none focus:ring-2 focus:ring-blue-500" required>
+                    <input type="text" id="student-class" placeholder="ชั้นเรียน" class="w-full border p-3 rounded-xl outline-none focus:ring-2 focus:ring-blue-500" required>
+                </div>
+                <div>
+                    <div class="flex bg-slate-100 p-1 rounded-lg mb-4">
+                        <button type="button" onclick="switchImageInput('camera')" id="btn-mode-camera" class="flex-1 py-1 text-sm rounded-md bg-white shadow-sm">ถ่ายรูป</button>
+                        <button type="button" onclick="switchImageInput('upload')" id="btn-mode-upload" class="flex-1 py-1 text-sm rounded-md">อัปโหลด</button>
+                    </div>
+                    
+                    <div id="input-camera" class="space-y-2">
+                        <div class="relative aspect-video bg-black rounded-xl overflow-hidden">
+                            <video id="capture-video" class="w-full h-full object-cover" autoplay playsinline></video>
+                        </div>
+                        <button type="button" onclick="capturePhoto()" class="w-full py-2 bg-slate-800 text-white rounded-lg text-sm">กดเพื่อถ่ายรูป</button>
+                    </div>
+
+                    <div id="input-upload" class="hidden space-y-2">
+                        <div onclick="document.getElementById('image-upload-input').click()" class="aspect-video bg-slate-100 rounded-xl flex flex-col items-center justify-center border-2 border-dashed border-slate-300 cursor-pointer overflow-hidden">
+                            <img id="image-preview" class="hidden w-full h-full object-cover">
+                            <div id="upload-placeholder" class="text-slate-400 text-center">
+                                <i data-lucide="image-plus" class="mx-auto mb-1"></i>
+                                <span class="text-xs">เลือกไฟล์รูปภาพ</span>
+                            </div>
+                        </div>
+                        <input type="file" id="image-upload-input" accept="image/*" class="hidden" onchange="handleImageUpload(event)">
+                    </div>
+                    <input type="hidden" id="student-image-data">
+                </div>
+                <div class="md:col-span-2 flex gap-3">
+                    <button type="button" onclick="closeStudentModal()" class="flex-1 py-3 text-slate-500 font-bold">ยกเลิก</button>
+                    <button type="submit" id="form-submit-btn" class="flex-1 py-3 bg-blue-600 text-white rounded-2xl font-bold shadow-lg shadow-blue-200">บันทึกข้อมูล</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="setup-modal" class="fixed inset-0 bg-slate-900 flex items-center justify-center p-4 z-[60] hidden">
+        <div class="bg-white p-8 rounded-3xl max-w-md w-full text-center">
+            <h2 class="text-2xl font-bold mb-2">เชื่อมต่อระบบ</h2>
+            <p class="text-slate-500 mb-6 text-sm">กรุณาระบุ Web App URL ของคุณ</p>
+            <input type="url" id="gas-url" placeholder="https://script.google.com/..." class="w-full border p-4 rounded-2xl mb-4">
+            <button onclick="saveGasUrl()" class="w-full py-4 bg-blue-600 text-white rounded-2xl font-bold">เริ่มต้นใช้งาน</button>
+        </div>
+    </div>
+
+    <script>
+        let gasUrl = localStorage.getItem('gasWebAppUrl');
+        let students = [], faceMatcher = null, stream = null, scanInterval = null;
+
+        window.onload = async () => {
+            lucide.createIcons();
+            if (!gasUrl) {
+                document.getElementById('setup-modal').classList.remove('hidden');
+            } else {
+                await loadModels();
+                switchTab('dashboard');
+            }
+        };
+
+        async function loadModels() {
+            const URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/';
+            await Promise.all([
+                faceapi.nets.ssdMobilenetv1.loadFromUri(URL),
+                faceapi.nets.faceLandmark68Net.loadFromUri(URL),
+                faceapi.nets.faceRecognitionNet.loadFromUri(URL)
+            ]);
+        }
+
+        async function api(payload) {
+            const res = await fetch(gasUrl, { method: 'POST', body: JSON.stringify(payload) });
+            return await res.json();
+        }
+
+        function saveGasUrl() {
+            const url = document.getElementById('gas-url').value.trim();
+            if (url) { localStorage.setItem('gasWebAppUrl', url); location.reload(); }
+        }
+
+        function switchTab(tab) {
+            stopScanning();
+            document.querySelectorAll('main > div').forEach(d => d.classList.add('hidden'));
+            document.getElementById(`content-${tab}`).classList.remove('hidden');
+            document.querySelectorAll('nav button').forEach(b => b.classList.remove('bg-blue-600', 'text-white'));
+            document.getElementById(`tab-${tab}`).classList.add('bg-blue-600', 'text-white');
+            if (tab === 'dashboard') loadRoster();
+            if (tab === 'manage') loadTable();
+            if (tab === 'attendance') prepareAI();
+        }
+
+        // Dashboard & Data
+        async function loadRoster() {
+            const res = await api({ action: 'getStudents' });
+            const grid = document.getElementById('student-roster-grid');
+            grid.innerHTML = '';
+            if (res.success) {
+                students = res.data;
+                document.getElementById('stat-present').innerText = students.length; // ตัวอย่างเลขสถิติ
+                students.forEach(s => {
+                    grid.innerHTML += `<div class="text-center bg-white p-3 rounded-xl shadow-sm">
+                        <img src="${s.imagedatabase64 || ''}" class="w-16 h-16 rounded-full mx-auto object-cover border-2 border-slate-100">
+                        <p class="text-xs font-bold mt-2 truncate">${s.name}</p>
+                    </div>`;
+                });
+            }
+        }
+
+        async function loadTable() {
+            const res = await api({ action: 'getStudents' });
+            const body = document.getElementById('student-table-body');
+            body.innerHTML = '';
+            if (res.success) {
+                res.data.forEach(s => {
+                    body.innerHTML += `<tr>
+                        <td class="p-4"><img src="${s.imagedatabase64}" class="w-10 h-10 rounded-full object-cover"></td>
+                        <td class="p-4">${s.studentid}</td>
+                        <td class="p-4 font-medium">${s.name}</td>
+                        <td class="p-4 text-slate-500">${s.class}</td>
+                        <td class="p-4 text-center">
+                            <button onclick='editStudent(${JSON.stringify(s)})' class="text-blue-500 mx-2">แก้ไข</button>
+                            <button onclick="deleteStudent(${s.rowIndex})" class="text-red-500 mx-2">ลบ</button>
+                        </td>
+                    </tr>`;
+                });
+            }
+        }
+
+        // Recognition
+        async function prepareAI() {
+            const res = await api({ action: 'getStudents' });
+            if (res.success && res.data.length > 0) {
+                students = res.data;
+                const descriptors = await Promise.all(students.map(async s => {
+                    const img = await faceapi.fetchImage(s.imagedatabase64);
+                    const det = await faceapi.detectSingleFace(img).withFaceLandmarks().withFaceDescriptor();
+                    return det ? new faceapi.LabeledFaceDescriptors(s.name, [det.descriptor]) : null;
+                }));
+                faceMatcher = new faceapi.FaceMatcher(descriptors.filter(d => d), 0.6);
+            }
+        }
+
+        async function startScanning() {
+            document.getElementById('start-scan-section').classList.add('hidden');
+            document.getElementById('scanning-section').classList.remove('hidden');
+            const video = document.getElementById('video');
+            stream = await navigator.mediaDevices.getUserMedia({ video: {} });
+            video.srcObject = stream;
+            video.onplay = () => {
+                const canvas = document.getElementById('overlay');
+                const dims = faceapi.matchDimensions(canvas, video, true);
+                scanInterval = setInterval(async () => {
+                    const dets = await faceapi.detectAllFaces(video).withFaceLandmarks().withFaceDescriptors();
+                    const resized = faceapi.resizeResults(dets, dims);
+                    canvas.getContext('2d').clearRect(0,0, canvas.width, canvas.height);
+                    resized.forEach(d => {
+                        const match = faceMatcher?.findBestMatch(d.descriptor);
+                        new faceapi.draw.DrawBox(d.detection.box, { label: match?.toString() }).draw(canvas);
+                    });
+                }, 300);
+            };
+        }
+
+        function stopScanning() {
+            if (scanInterval) clearInterval(scanInterval);
+            if (stream) stream.getTracks().forEach(t => t.stop());
+            document.getElementById('start-scan-section').classList.remove('hidden');
+            document.getElementById('scanning-section').classList.add('hidden');
+        }
+
+        // Modal & Image Handling
+        function openStudentModal(student = null) {
+            document.getElementById('student-modal').classList.remove('hidden');
+            document.getElementById('student-form').reset();
+            document.getElementById('image-preview').classList.add('hidden');
+            document.getElementById('upload-placeholder').classList.remove('hidden');
+            document.getElementById('student-image-data').value = '';
+            switchImageInput('camera');
+            if (student) {
+                document.getElementById('student-row-index').value = student.rowIndex;
+                document.getElementById('student-id').value = student.studentid;
+                document.getElementById('student-name').value = student.name;
+                document.getElementById('student-class').value = student.class;
+                document.getElementById('student-image-data').value = student.imagedatabase64;
+                if (student.imagedatabase64) {
+                    document.getElementById('image-preview').src = student.imagedatabase64;
+                    document.getElementById('image-preview').classList.remove('hidden');
+                    document.getElementById('upload-placeholder').classList.add('hidden');
+                }
+            }
+        }
+
+        function switchImageInput(mode) {
+            document.getElementById('input-camera').classList.toggle('hidden', mode !== 'camera');
+            document.getElementById('input-upload').classList.toggle('hidden', mode !== 'upload');
+            document.getElementById('btn-mode-camera').classList.toggle('bg-white', mode === 'camera');
+            document.getElementById('btn-mode-upload').classList.toggle('bg-white', mode === 'upload');
+            if (mode === 'camera') startCapture(); else stopCapture();
+        }
+
+        async function startCapture() {
+            const v = document.getElementById('capture-video');
+            try { stream = await navigator.mediaDevices.getUserMedia({ video: true }); v.srcObject = stream; } catch(e) {}
+        }
+        function stopCapture() { if (stream) stream.getTracks().forEach(t => t.stop()); }
+
+        function capturePhoto() {
+            const v = document.getElementById('capture-video');
+            const canvas = document.createElement('canvas');
+            canvas.width = 400; canvas.height = 300;
+            canvas.getContext('2d').drawImage(v, 0, 0, 400, 300);
+            const data = canvas.toDataURL('image/jpeg');
+            document.getElementById('student-image-data').value = data;
+            alert("ถ่ายรูปสำเร็จ!");
+        }
+
+        function handleImageUpload(e) {
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                document.getElementById('student-image-data').value = event.target.result;
+                document.getElementById('image-preview').src = event.target.result;
+                document.getElementById('image-preview').classList.remove('hidden');
+                document.getElementById('upload-placeholder').classList.add('hidden');
+            };
+            reader.readAsDataURL(e.target.files[0]);
+        }
+
+        async function handleStudentFormSubmit(e) {
+            e.preventDefault();
+            const data = {
+                rowIndex: document.getElementById('student-row-index').value,
+                id: document.getElementById('student-id').value,
+                name: document.getElementById('student-name').value,
+                class: document.getElementById('student-class').value,
+                imageData: document.getElementById('student-image-data').value
+            };
+            const action = data.rowIndex ? 'updateStudent' : 'addStudent';
+            await api({ action, data });
+            closeStudentModal();
+            loadTable();
+        }
+
+        function closeStudentModal() { 
+            document.getElementById('student-modal').classList.add('hidden'); 
+            stopCapture();
+        }
+
+        async function deleteStudent(idx) {
+            if (confirm("ลบข้อมูลนักเรียนรายนี้?")) {
+                await api({ action: 'deleteStudent', data: { rowIndex: idx } });
+                loadTable();
+            }
+        }
+    </script>
+</body>
+</html>
